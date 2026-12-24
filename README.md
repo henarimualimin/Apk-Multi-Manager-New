@@ -6,8 +6,6 @@ Aplikasi Android (Kotlin) untuk membuka banyak layanan AI web dalam satu APK,
 masing-masing sebagai **profil/agent terpisah** dengan sesi login sendiri.
 Tidak perlu lagi buka-tutup browser buat ganti akun.
 
-**Build by @henarimualimin**
-
 ---
 
 ## ⬇️ Download Latest
