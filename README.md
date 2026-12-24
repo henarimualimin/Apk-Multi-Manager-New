@@ -53,8 +53,9 @@ Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Mana
   WebView full dengan bar atas tipis (back, refresh, menu profil).
 - **Tema hitam + biru** premium, logo **HM + robot Android** di launcher
   dan header panel menu.
-- Tambah profil sebanyak yang kamu mau; yang membatasi hanya RAM HP untuk
-  profil yang ON bersamaan (2–4 profil lancar di RAM 6 GB, sisanya OFF saja).
+- **Add Profile bebas, tidak lemot** — tambah profil sebanyak yang kamu
+  mau, gunakan secukupnya saja menyesuaikan RAM kalian; profil yang
+  sedang tidak dipakai tinggal di-OFF-kan.
 - Semua data profil & sesi login tersimpan persisten di HP, tidak hilang
   saat aplikasi ditutup, kecuali kamu sendiri yang logout/hapus.
 
@@ -81,9 +82,9 @@ Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Mana
   memori, **OFF merah** = profil dimatikan dan dibebaskan dari RAM.
 - Mematikan profil **bukan logout** — sesi login tetap tersimpan.
   Menyalakan lagi membuka halaman terakhirnya, langsung dalam keadaan login.
-- Buat profil sebanyak yang kamu mau; yang ON bersamaan secukupnya saja
-  sesuai RAM HP (2–4 profil lancar di RAM 6 GB, di atas 7 profil mulai
-  lemot di RAM di bawah 8 GB), sisanya OFF.
+- Add Profile bebas, aplikasinya tidak lemot — buat profil sebanyak yang
+  kamu mau, gunakan yang ON secukupnya saja menyesuaikan RAM kalian,
+  sisanya OFF.
 
 ### 4. Proxy per profil (opsional)
 
