@@ -14,9 +14,9 @@ Tidak perlu lagi buka-tutup browser buat ganti akun.
 
 Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Manager-New/releases)
 
-- Versi terbaru: **v1.8** · ukuran ±2,6 MB · Android 8 ke atas (minSdk 26)
+- Versi terbaru: **v1.8.3** · ukuran ±2,6 MB · Android 8 ke atas (minSdk 26)
 - File: `Multi-AI-WebView.apk`
-- SHA-256 v1.8: `68c97d6420cb69b0b4085f8cb1762a015e516cfd1929d1bf45ae6d9778f9d401`
+- SHA-256 v1.8.3: `9884809582b99fd6a6cffeb41cf81b807d019b2a028772bd169980e5630586bd`
 
 ---
 
@@ -53,6 +53,14 @@ Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Mana
   WebView full dengan bar atas tipis (back, refresh, menu profil).
 - **Tema hitam + biru** premium, logo **HM + robot Android** di launcher
   dan header panel menu.
+- ⭐ **Fitur unggulan v1.8.3 — bisa menyimpan & download media:**
+  download video, gambar, audio, dan file dari dalam aplikasi —
+  termasuk video dari Muse — sekarang benar-benar tersimpan di HP:
+  **video ke folder Movies**, **gambar ke Pictures**,
+  **audio ke Music**, **file lain ke Download**, dan langsung muncul
+  di **Galeri**. Ada notifikasi progres dan notifikasi selesai yang
+  bisa diketuk untuk membuka file-nya. Tahan lama gambar di halaman
+  juga bisa **Simpan gambar ke Pictures**.
 - **Add Profile bebas, tidak lemot** — tambah profil sebanyak yang kamu
   mau, gunakan secukupnya saja menyesuaikan RAM kalian; profil yang
   sedang tidak dipakai tinggal di-OFF-kan.
@@ -98,6 +106,23 @@ Buka **⋮** di profil → **🌐 Proxy**, isi satu baris:
 
 Setelah disimpan, profil itu saja dimuat ulang supaya proxy berlaku.
 Profil lain tidak di-refresh.
+
+### 5. Download video, gambar & file
+
+Klik download/simpan di situs mana pun di dalam aplikasi, file-nya
+tersimpan otomatis sesuai jenisnya:
+
+- **Video** → folder **Movies**, langsung muncul di Galeri
+- **Gambar** → folder **Pictures**, langsung muncul di Galeri
+  (tahan lama gambar di halaman → **Simpan gambar ke Pictures**)
+- **Audio** → folder **Music**
+- **File lain** → folder **Download**
+
+Download memakai sesi login dan proxy profil yang sedang kamu pakai,
+jadi file dari akun profil itu tidak tercampur profil lain. Ada
+notifikasi progres dan notifikasi selesai yang menyebut folder
+tujuannya. Di Android 10 ke atas tidak perlu izin penyimpanan;
+izin notifikasi (Android 13+) hanya buat menampilkan notifikasinya.
 
 ## ⚠️ Batas jujur (baca dulu)
 

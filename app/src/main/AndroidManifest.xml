@@ -2,6 +2,12 @@
 <manifest package="com.rogi.multiwebview" xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Notifikasi progres/selesai download (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Simpan ke folder publik (Movies/Pictures/Music/Download) di Android 8-9 saja;
+         Android 10+ memakai MediaStore tanpa izin ini. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <application
         android:label="Multi AI WebView" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.MultiWebView"
