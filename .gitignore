@@ -1,0 +1,9 @@
+*.apk
+*.idsig
+*.keystore
+local.properties
+build-manual/
+final/
+.gradle/
+build/
+app/build/
