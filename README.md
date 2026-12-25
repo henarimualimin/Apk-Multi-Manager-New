@@ -14,9 +14,9 @@ Tidak perlu lagi buka-tutup browser buat ganti akun.
 
 Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Manager-New/releases)
 
-- Versi terbaru: **v1.8.4** · ukuran ±2,6 MB · Android 8 ke atas (minSdk 26)
+- Versi terbaru: **v1.8.5** · ukuran ±2,6 MB · Android 8 ke atas (minSdk 26)
 - File: `Multi-AI-WebView.apk`
-- SHA-256 v1.8.4: `9d4dbb97ec4fc319d841da3eb6b646c2e209272b43cdf6c8921eb8f8e595658e`
+- SHA-256 v1.8.5: `d118ed1a405b291bc9488429903bc440c760e08562efff0b6e1a06fa5821ef62`
 
 ---
 
@@ -53,13 +53,16 @@ Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Mana
   WebView full dengan bar atas tipis (back, refresh, menu profil).
 - **Tema hitam + biru** premium, logo **HM + robot Android** di launcher
   dan header panel menu.
-- ⭐ **Fitur unggulan v1.8.4 — bisa upload semua file, gambar & media:**
+- ⭐ **Fitur unggulan v1.8.5 — bisa upload semua file, gambar & media:**
   tombol upload/lampiran di situs mana pun di dalam aplikasi sekarang
-  membuka pemilih file Android. Semua bentuk file bisa diupload:
-  **gambar, video, audio, dokumen, zip, dan tipe file lain apa pun**,
-  pilih satu atau **banyak file sekaligus**, dari galeri/file manager,
-  atau langsung **jepret foto / rekam video / rekam suara** dari kamera.
-  Batal memilih tidak macet — tombol upload bisa ditekan lagi.
+  membuka menu **"Upload dari mana?"** dengan pilihan
+  **🖼️ Galeri / Foto bawaan** paling atas (juga Galeri/Video dan
+  Audio/Musik sesuai tipe yang diminta situs), **📁 File Manager /
+  Semua file**, dan **kamera foto/video + perekam suara**.
+  Semua bentuk file bisa diupload: **gambar, video, audio, dokumen,
+  zip, dan tipe file lain apa pun**, pilih satu atau
+  **banyak file sekaligus**. Batal memilih tidak macet — tombol
+  upload bisa ditekan lagi.
 - ⭐ **Bisa menyimpan & download media** (sejak v1.8.3):
   download video, gambar, audio, dan file dari dalam aplikasi —
   termasuk video dari Muse — sekarang benar-benar tersimpan di HP:
@@ -134,14 +137,17 @@ izin notifikasi (Android 13+) hanya buat menampilkan notifikasinya.
 ### 6. Upload gambar, media & file
 
 Tekan tombol upload/lampiran di situs mana pun di dalam aplikasi
-(mis. lampiran di Muse), pemilih file Android akan muncul:
+(mis. lampiran di Muse), menu **"Upload dari mana?"** akan muncul:
 
-- Pilih **gambar, video, audio, dokumen, zip, atau file apa pun**
-  dari galeri atau file manager.
+- **🖼️ Galeri / Foto bawaan** — selalu pilihan pertama, membuka
+  aplikasi Galeri bawaan HP (juga ada Galeri/Video dan Audio/Musik
+  sesuai tipe yang diterima situs).
+- **📁 File Manager / Semua file** — untuk **dokumen, zip, atau
+  file apa pun** lainnya.
+- **📷 Kamera foto, 📹 kamera video, dan 🎙️ perekam suara**
+  langsung, sesuai jenis file yang diminta situs.
 - Situs yang mendukung **banyak file** bisa dipilih sekaligus.
-- Ada opsi **kamera foto, kamera video, dan perekam suara** langsung
-  dari pemilih file, sesuai jenis file yang diminta situs.
-- Batal memilih tidak masalah, tekan upload lagi pemilihnya muncul lagi.
+- Batal memilih tidak masalah, tekan upload lagi menunya muncul lagi.
 - Izin penyimpanan hanya diminta sekali di Android 12 ke bawah;
   Android 13 ke atas memakai pemilih foto/file bawaan tanpa izin media.
 

@@ -11,7 +11,7 @@ mkdir -p $B/classes $B/dex $P/final
 [ -f $B/webkit/classes.jar ] || python3 -c "import zipfile; zipfile.ZipFile('$HOME/workspace/tools/android/webkit.aar').extract('classes.jar','$B/webkit')"
 $BT/aapt2 compile --dir $P/app/src/main/res -o $B/res.zip
 $BT/aapt2 link -o $B/unsigned.apk -I $AJ --manifest $P/app/src/main/AndroidManifest.xml \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 14 --version-name 1.8.4 $B/res.zip
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 15 --version-name 1.8.5 $B/res.zip
 $HOME/workspace/tools/android/kotlinc/bin/kotlinc -classpath $AJ:$B/webkit/classes.jar \
   -d $B/classes $P/app/src/main/java/com/rogi/multiwebview/MainActivity.kt
 jar cf $B/app-classes.jar -C $B/classes .

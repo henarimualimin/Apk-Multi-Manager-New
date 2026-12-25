@@ -1728,41 +1728,104 @@ class MainActivity : Activity() {
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        // Pilihan utama: file manager sistem (semua file, termasuk dokumen
-        // dan zip). Pilihan tambahan: galeri/aplikasi media untuk tipe
-        // media, plus kamera/perekam bila situs menerima tipe itu.
-        val extras = mutableListOf<Intent>()
-        extras.add(pickerIntent(Intent.ACTION_GET_CONTENT))
+        // Intent galeri bawaan: ACTION_PICK langsung ke koleksi MediaStore.
+        // Inilah intent yang ditangani Galeri MIUI/Poco, Google Photos, dan
+        // galeri bawaan Android lain. Di v1.8.4 galeri hanya dititipkan
+        // sebagai EXTRA_INITIAL_INTENTS di chooser ACTION_OPEN_DOCUMENT,
+        // dan chooser MIUI mengabaikannya: yang muncul cuma File/folder
+        // dan ZArchiver, galeri bawaan tidak terdeteksi sama sekali.
+        fun galleryIntent(kind: String): Intent {
+            val (uri, type) = when (kind) {
+                "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "video/*"
+                "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "audio/*"
+                else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "image/*"
+            }
+            return Intent(Intent.ACTION_PICK).apply {
+                setDataAndType(uri, type)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        // Cadangan galeri bila ACTION_PICK tidak ada yang menangani:
+        // ACTION_GET_CONTENT bertipe media murni (image/* dsb.), bukan */*,
+        // supaya aplikasi galeri ikut terdeteksi, bukan cuma file manager.
+        fun mediaContentIntent(type: String): Intent =
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                this.type = type
+                addCategory(Intent.CATEGORY_OPENABLE)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         val wantsImage = mimes.any { it == "*/*" || it.startsWith("image/") }
         val wantsVideo = mimes.any { it == "*/*" || it.startsWith("video/") }
-        val wantsAudio = mimes.any { it.startsWith("audio/") }
-        if (wantsImage) cameraCaptureIntent(video = false)?.let { extras.add(it) }
-        if (wantsVideo) cameraCaptureIntent(video = true)?.let { extras.add(it) }
-        if (wantsAudio) {
+        val wantsAudio = mimes.any { it == "*/*" || it.startsWith("audio/") }
+        // Pemilih sumber di DALAM aplikasi, bukan chooser sistem: pilihan
+        // Galeri/Foto bawaan selalu tampil sebagai pilihan pertama dan
+        // tidak bergantung pada chooser MIUI yang menyembunyikannya.
+        // Setiap pilihan meluncurkan intent-nya sendiri secara langsung.
+        val options = mutableListOf<Pair<String, Pair<Intent, Intent?>>>()
+        if (wantsImage) options.add(
+            "🖼️ Galeri / Foto bawaan" to
+                (galleryIntent("image") to mediaContentIntent("image/*")))
+        if (wantsVideo) options.add(
+            "🎬 Galeri / Video bawaan" to
+                (galleryIntent("video") to mediaContentIntent("video/*")))
+        if (wantsAudio) options.add(
+            "🎵 Audio / Musik" to
+                (galleryIntent("audio") to mediaContentIntent("audio/*")))
+        options.add(
+            "📁 File Manager / Semua file" to
+                (pickerIntent(Intent.ACTION_OPEN_DOCUMENT) to
+                    pickerIntent(Intent.ACTION_GET_CONTENT)))
+        if (wantsImage) cameraCaptureIntent(video = false)?.let {
+            options.add("📷 Kamera foto" to (it to null))
+        }
+        if (wantsVideo) cameraCaptureIntent(video = true)?.let {
+            options.add("📹 Kamera video" to (it to null))
+        }
+        if (mimes.any { it.startsWith("audio/") }) {
             try {
-                extras.add(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION))
+                options.add("🎙️ Rekam audio" to
+                    (Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION) to null))
             } catch (e: Exception) {}
         }
-        val chooser = Intent.createChooser(
-            pickerIntent(Intent.ACTION_OPEN_DOCUMENT), "Pilih file untuk di-upload"
-        ).apply {
-            putExtra(Intent.EXTRA_INITIAL_INTENTS, extras.toTypedArray())
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if (options.size == 1) {
+            launchUploadIntent(options[0].second.first, options[0].second.second)
+            return
         }
-        try {
-            startActivityForResult(chooser, 1001)
-        } catch (e: Exception) {
-            // Cadangan terakhir: picker paling dasar semua file.
-            try {
-                startActivityForResult(pickerIntent(Intent.ACTION_GET_CONTENT)
-                    .apply { type = "*/*" }, 1001)
-            } catch (e2: Exception) {
+        AlertDialog.Builder(this)
+            .setTitle("Upload dari mana?")
+            .setItems(options.map { it.first }.toTypedArray()) { _, which ->
+                val chosen = options[which].second
+                launchUploadIntent(chosen.first, chosen.second)
+            }
+            .setOnCancelListener {
+                // Batal memilih sumber: callback wajib dijawab null supaya
+                // tombol upload di situs bisa ditekan lagi.
                 pendingFileCallback?.onReceiveValue(null)
                 pendingFileCallback = null
                 pendingFileParams = null
-                toastUi("Tidak ada aplikasi pemilih file di HP ini")
+                pendingCameraFiles.clear()
             }
+            .show()
+    }
+
+    /** Luncurkan intent pilihan upload; gagal -> cadangan -> batal bersih. */
+    private fun launchUploadIntent(intent: Intent, fallback: Intent?) {
+        try {
+            startActivityForResult(intent, 1001)
+        } catch (e: Exception) {
+            if (fallback != null) {
+                try {
+                    startActivityForResult(fallback, 1001)
+                    return
+                } catch (e2: Exception) {}
+            }
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            pendingFileParams = null
+            pendingCameraFiles.clear()
+            toastUi("Tidak ada aplikasi pemilih file di HP ini")
         }
     }
 
