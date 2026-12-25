@@ -14,9 +14,9 @@ Tidak perlu lagi buka-tutup browser buat ganti akun.
 
 Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Manager-New/releases)
 
-- Versi terbaru: **v1.8.3** · ukuran ±2,6 MB · Android 8 ke atas (minSdk 26)
+- Versi terbaru: **v1.8.4** · ukuran ±2,6 MB · Android 8 ke atas (minSdk 26)
 - File: `Multi-AI-WebView.apk`
-- SHA-256 v1.8.3: `9884809582b99fd6a6cffeb41cf81b807d019b2a028772bd169980e5630586bd`
+- SHA-256 v1.8.4: `9d4dbb97ec4fc319d841da3eb6b646c2e209272b43cdf6c8921eb8f8e595658e`
 
 ---
 
@@ -53,7 +53,14 @@ Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Mana
   WebView full dengan bar atas tipis (back, refresh, menu profil).
 - **Tema hitam + biru** premium, logo **HM + robot Android** di launcher
   dan header panel menu.
-- ⭐ **Fitur unggulan v1.8.3 — bisa menyimpan & download media:**
+- ⭐ **Fitur unggulan v1.8.4 — bisa upload semua file, gambar & media:**
+  tombol upload/lampiran di situs mana pun di dalam aplikasi sekarang
+  membuka pemilih file Android. Semua bentuk file bisa diupload:
+  **gambar, video, audio, dokumen, zip, dan tipe file lain apa pun**,
+  pilih satu atau **banyak file sekaligus**, dari galeri/file manager,
+  atau langsung **jepret foto / rekam video / rekam suara** dari kamera.
+  Batal memilih tidak macet — tombol upload bisa ditekan lagi.
+- ⭐ **Bisa menyimpan & download media** (sejak v1.8.3):
   download video, gambar, audio, dan file dari dalam aplikasi —
   termasuk video dari Muse — sekarang benar-benar tersimpan di HP:
   **video ke folder Movies**, **gambar ke Pictures**,
@@ -123,6 +130,20 @@ jadi file dari akun profil itu tidak tercampur profil lain. Ada
 notifikasi progres dan notifikasi selesai yang menyebut folder
 tujuannya. Di Android 10 ke atas tidak perlu izin penyimpanan;
 izin notifikasi (Android 13+) hanya buat menampilkan notifikasinya.
+
+### 6. Upload gambar, media & file
+
+Tekan tombol upload/lampiran di situs mana pun di dalam aplikasi
+(mis. lampiran di Muse), pemilih file Android akan muncul:
+
+- Pilih **gambar, video, audio, dokumen, zip, atau file apa pun**
+  dari galeri atau file manager.
+- Situs yang mendukung **banyak file** bisa dipilih sekaligus.
+- Ada opsi **kamera foto, kamera video, dan perekam suara** langsung
+  dari pemilih file, sesuai jenis file yang diminta situs.
+- Batal memilih tidak masalah, tekan upload lagi pemilihnya muncul lagi.
+- Izin penyimpanan hanya diminta sekali di Android 12 ke bawah;
+  Android 13 ke atas memakai pemilih foto/file bawaan tanpa izin media.
 
 ## ⚠️ Batas jujur (baca dulu)
 

@@ -10,8 +10,14 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -40,6 +46,7 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -281,6 +288,70 @@ class PowerSwitch(
     }
 }
 
+/**
+ * Provider file khusus hasil jepretan kamera untuk upload WebView.
+ * Hanya melayani file di cacheDir/camera_uploads milik aplikasi sendiri,
+ * supaya aplikasi kamera bisa menulis foto/video ke URI content:// tanpa
+ * izin CAMERA dan tanpa FileProvider dari androidx.core (tidak ikut di
+ * build manual). URI diberikan ke kamera dengan grant sementara, lalu URI
+ * yang sama diserahkan ke WebView sebagai hasil file chooser.
+ */
+class UploadFileProvider : ContentProvider() {
+    private fun fileFor(uri: Uri): File? {
+        val ctx = context ?: return null
+        val name = uri.lastPathSegment ?: return null
+        if (name.contains("/") || name.contains("\\") || name.contains("..")) return null
+        val dir = File(ctx.cacheDir, "camera_uploads")
+        val f = File(dir, name)
+        return try {
+            if (f.canonicalPath.startsWith(dir.canonicalPath + File.separator)) f else null
+        } catch (e: Exception) { null }
+    }
+
+    override fun onCreate(): Boolean = true
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                       selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
+        val f = fileFor(uri) ?: return null
+        val cols = projection?.toList() ?: listOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val cursor = MatrixCursor(cols.toTypedArray())
+        val row = cols.map { col ->
+            when (col) {
+                OpenableColumns.DISPLAY_NAME -> f.name
+                OpenableColumns.SIZE -> if (f.exists()) f.length() else 0L
+                else -> null
+            }
+        }
+        cursor.addRow(row.toTypedArray())
+        return cursor
+    }
+
+    override fun getType(uri: Uri): String? {
+        val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase() ?: return null
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        val f = fileFor(uri) ?: return null
+        f.parentFile?.mkdirs()
+        if (!f.exists()) f.createNewFile()
+        val m = when {
+            mode.contains("w") && mode.contains("r") ->
+                ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
+            mode.contains("w") ->
+                ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE
+            else -> ParcelFileDescriptor.MODE_READ_ONLY
+        }
+        return ParcelFileDescriptor.open(f, m)
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?,
+                        selectionArgs: Array<out String>?): Int = 0
+}
+
 class MainActivity : Activity() {
 
     private val tabs = mutableListOf<TabItem>()
@@ -301,6 +372,12 @@ class MainActivity : Activity() {
     private val blobSessions = mutableMapOf<String, BlobSession>()
     // Batas laju download blob yang ditangkap hook klik di halaman.
     private val autoDownloadTimes = mutableListOf<Long>()
+    // Upload file dari WebView (input type=file): callback situs yang sedang
+    // menunggu hasil pilihan file, parameter accept/multiple dari situs, dan
+    // file jepretan kamera bila pengguna memilih kamera di chooser.
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingFileParams: WebChromeClient.FileChooserParams? = null
+    private val pendingCameraFiles = mutableListOf<Pair<File, Uri>>()
 
     private lateinit var webContainer: FrameLayout
     private lateinit var profileList: LinearLayout
@@ -1558,6 +1635,209 @@ class MainActivity : Activity() {
         return SavedDownload(null, folder, realMime)
     }
 
+    // ---------- Upload file dari WebView ----------
+    /**
+     * Situs menekan input type=file. Di v1.8.3 tidak ada onShowFileChooser
+     * sama sekali, jadi tombol upload/lampiran di situs tidak membuka
+     * apa-apa. Di sini pilihan file dibuka untuk SEMUA bentuk file:
+     * gambar, video, audio, dokumen, zip, dan tipe lain apa pun.
+     * Accept types dari situs dihormati sebagai filter picker, tetapi tidak
+     * pernah dipersempit dari yang situs minta; tanpa accept = semua file.
+     */
+    private fun showFileChooser(
+        callback: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams?
+    ): Boolean {
+        // Chooser lama yang belum selesai dibatalkan dengan benar dulu,
+        // supaya input file di situs tidak menggantung.
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = callback
+        pendingFileParams = params
+        pendingCameraFiles.clear()
+        // Izin penyimpanan hanya relevan di Android lama. Android 13+
+        // memakai photo picker/SAF tanpa izin media; Android 10-12 picker
+        // sistem juga bekerja tanpa izin, tetapi Rogi mengizinkan meminta
+        // izin penyimpanan, jadi di Android <= 12 izin baca diminta sekali
+        // di depan. Ditolak pun chooser tetap dibuka (picker tetap bisa
+        // memilih file lewat SAF/galeri), upload tidak digagalkan izin.
+        if (Build.VERSION.SDK_INT <= 32 &&
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED) {
+            try {
+                requestPermissions(
+                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 79)
+                return true
+            } catch (e: Exception) { /* lanjut buka chooser tanpa izin */ }
+        }
+        launchFileChooser()
+        return true
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Hasil izin penyimpanan untuk upload: apa pun jawabannya, chooser
+        // tetap dibuka. Picker sistem tidak bergantung pada izin ini.
+        if (requestCode == 79 && pendingFileCallback != null) launchFileChooser()
+    }
+
+    /** Normalisasi accept types situs menjadi daftar MIME picker. */
+    private fun acceptMimes(params: WebChromeClient.FileChooserParams?): List<String> {
+        val raw = params?.acceptTypes?.toList().orEmpty()
+            .flatMap { it.split(",") }
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        if (raw.isEmpty() || raw.any { it == "*/*" || it == "*" }) return listOf("*/*")
+        val mimes = mutableListOf<String>()
+        for (item in raw) {
+            when {
+                item.contains("/") -> mimes.add(item)
+                item.startsWith(".") -> {
+                    val ext = item.removePrefix(".")
+                    MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                        ?.let { mimes.add(it) }
+                }
+                else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(item)
+                    ?.let { mimes.add(it) }
+            }
+        }
+        // Accept yang tidak dikenal sama sekali (ekstensi langka) tidak
+        // boleh mengunci pengguna: buka semua file, situs yang memvalidasi.
+        return if (mimes.isEmpty()) listOf("*/*") else mimes.distinct()
+    }
+
+    private fun launchFileChooser() {
+        val params = pendingFileParams
+        val mimes = acceptMimes(params)
+        val multiple = params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+        // Tipe utama intent: satu keluarga (image/*, video/*, audio/*) bila
+        // semua accept sekeluarga, selain itu */* dengan EXTRA_MIME_TYPES.
+        val families = mimes.map { it.substringBefore("/") }.distinct()
+        val mainType = when {
+            mimes == listOf("*/*") -> "*/*"
+            families.size == 1 && families[0] != "*" -> "${families[0]}/*"
+            else -> "*/*"
+        }
+        fun pickerIntent(action: String): Intent = Intent(action).apply {
+            type = mainType
+            if (action == Intent.ACTION_OPEN_DOCUMENT)
+                addCategory(Intent.CATEGORY_OPENABLE)
+            if (mimes != listOf("*/*") && mimes != listOf(mainType))
+                putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        // Pilihan utama: file manager sistem (semua file, termasuk dokumen
+        // dan zip). Pilihan tambahan: galeri/aplikasi media untuk tipe
+        // media, plus kamera/perekam bila situs menerima tipe itu.
+        val extras = mutableListOf<Intent>()
+        extras.add(pickerIntent(Intent.ACTION_GET_CONTENT))
+        val wantsImage = mimes.any { it == "*/*" || it.startsWith("image/") }
+        val wantsVideo = mimes.any { it == "*/*" || it.startsWith("video/") }
+        val wantsAudio = mimes.any { it.startsWith("audio/") }
+        if (wantsImage) cameraCaptureIntent(video = false)?.let { extras.add(it) }
+        if (wantsVideo) cameraCaptureIntent(video = true)?.let { extras.add(it) }
+        if (wantsAudio) {
+            try {
+                extras.add(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION))
+            } catch (e: Exception) {}
+        }
+        val chooser = Intent.createChooser(
+            pickerIntent(Intent.ACTION_OPEN_DOCUMENT), "Pilih file untuk di-upload"
+        ).apply {
+            putExtra(Intent.EXTRA_INITIAL_INTENTS, extras.toTypedArray())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(chooser, 1001)
+        } catch (e: Exception) {
+            // Cadangan terakhir: picker paling dasar semua file.
+            try {
+                startActivityForResult(pickerIntent(Intent.ACTION_GET_CONTENT)
+                    .apply { type = "*/*" }, 1001)
+            } catch (e2: Exception) {
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = null
+                pendingFileParams = null
+                toastUi("Tidak ada aplikasi pemilih file di HP ini")
+            }
+        }
+    }
+
+    /** Intent kamera (foto/video) menulis ke file cache lewat provider. */
+    private fun cameraCaptureIntent(video: Boolean): Intent? {
+        return try {
+            val dir = File(cacheDir, "camera_uploads").apply { mkdirs() }
+            val ext = if (video) "mp4" else "jpg"
+            val file = File(dir, "upload-${System.currentTimeMillis()}.$ext")
+            val uri = Uri.parse(
+                "content://com.rogi.multiwebview.fileprovider/${file.name}")
+            pendingCameraFiles.add(file to uri)
+            Intent(if (video) MediaStore.ACTION_VIDEO_CAPTURE
+                   else MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                // ClipData + grant supaya izin URI diteruskan chooser
+                // ke aplikasi kamera yang dipilih pengguna.
+                clipData = ClipData.newUri(contentResolver, "upload", uri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } catch (e: Exception) { null }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 1001) return
+        val callback = pendingFileCallback ?: return
+        val multiple = pendingFileParams?.mode ==
+            WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+        pendingFileCallback = null
+        pendingFileParams = null
+        val cameraFiles = pendingCameraFiles.toList()
+        pendingCameraFiles.clear()
+
+        val uris = mutableListOf<Uri>()
+        if (resultCode == Activity.RESULT_OK) {
+            val clip = data?.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
+            }
+            if (uris.isEmpty()) data?.data?.let { uris.add(it) }
+            if (uris.isEmpty()) data?.dataString?.let {
+                try { uris.add(Uri.parse(it)) } catch (e: Exception) {}
+            }
+            // Kamera sering kembali tanpa data; file jepretannya yang dipakai.
+            if (uris.isEmpty()) {
+                cameraFiles.firstOrNull { it.first.exists() && it.first.length() > 0 }
+                    ?.let { uris.add(it.second) }
+            }
+        }
+        // File kamera kosong (pengguna batal/tidak jadi memotret) dibersihkan.
+        for ((f, u) in cameraFiles) {
+            if (u !in uris && f.exists() && f.length() == 0L) {
+                try { f.delete() } catch (e: Exception) {}
+            }
+        }
+        if (uris.isEmpty()) {
+            // Batal: callback wajib dijawab null supaya input file situs
+            // bisa ditekan lagi, bukan menggantung selamanya.
+            callback.onReceiveValue(null)
+            return
+        }
+        // Izin baca URI dari picker dipertahankan selama aplikasi hidup;
+        // WebView membaca file lewat URI content:// ini saat upload.
+        for (uri in uris) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: Exception) { /* galeri/kamera: grant sementara cukup */ }
+        }
+        val result = if (multiple) uris.distinct() else listOf(uris.first())
+        callback.onReceiveValue(result.toTypedArray())
+    }
+
     // ---------- WebView ----------
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tab: TabItem): WebView {
@@ -1582,6 +1862,10 @@ class MainActivity : Activity() {
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             mediaPlaybackRequiresUserGesture = false
+            // Upload lampiran: WebView boleh membaca URI content:// hasil
+            // pilihan file pengguna (galeri/file manager/kamera).
+            allowFileAccess = true
+            allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             // UA Chrome Android standar (tanpa embel-embel WebView) supaya login resmi lancar
             userAgentString = "Mozilla/5.0 (Linux; Android 11; M2010J19CG) AppleWebKit/537.36 " +
@@ -1624,6 +1908,11 @@ class MainActivity : Activity() {
             }
         }
         wv.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean = showFileChooser(filePathCallback, fileChooserParams)
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 if (tab.id != activeId) return
                 progress.progress = newProgress
@@ -1639,12 +1928,19 @@ class MainActivity : Activity() {
                 }
                 child.settings.javaScriptEnabled = true
                 child.settings.domStorageEnabled = true
+                child.settings.allowFileAccess = true
+                child.settings.allowContentAccess = true
                 child.settings.userAgentString = wv.settings.userAgentString
                 CookieManager.getInstance().setAcceptThirdPartyCookies(child, true)
                 setupDownloads(child, tab)
                 val dialog = AlertDialog.Builder(this@MainActivity)
                     .setView(child).setNegativeButton("Tutup", null).create()
                 child.webChromeClient = object : WebChromeClient() {
+                    override fun onShowFileChooser(
+                        webView: WebView,
+                        filePathCallback: ValueCallback<Array<Uri>>,
+                        fileChooserParams: FileChooserParams
+                    ): Boolean = showFileChooser(filePathCallback, fileChooserParams)
                     override fun onCloseWindow(window: WebView) { dialog.dismiss() }
                 }
                 child.webViewClient = object : WebViewClient() {

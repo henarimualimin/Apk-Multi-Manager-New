@@ -8,6 +8,12 @@
          Android 10+ memakai MediaStore tanpa izin ini. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <!-- Upload lampiran dari WebView di Android lama (<=12): izin baca
+         penyimpanan diminta sekali sebelum pemilih file dibuka.
+         Android 13+ memakai photo picker/SAF tanpa izin media, dan
+         kamera dibuka lewat intent aplikasi kamera tanpa izin CAMERA. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <application
         android:label="Multi AI WebView" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.MultiWebView"
@@ -23,5 +29,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- File jepretan kamera untuk upload: hanya file cache aplikasi
+             sendiri, dibuka ke aplikasi kamera lewat grant sementara. -->
+        <provider
+            android:name=".UploadFileProvider"
+            android:authorities="com.rogi.multiwebview.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
