@@ -14,7 +14,7 @@ Tidak perlu lagi buka-tutup browser buat ganti akun.
 
 Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Manager-New/releases)
 
-- Versi terbaru: **v1.8.7** · ukuran ±2,8 MB · Android 8 ke atas (minSdk 26)
+- Versi terbaru: **v1.8.7** · Android 8 ke atas (minSdk 26)
 - File: `Multi-AI-WebView.apk`
 - SHA-256 v1.8.7: `5741c9f2641dee1eef8cde133ab5707af52b0dcfe2d0adea27405e476965ea28`
 
@@ -26,7 +26,6 @@ Semua versi: [halaman Releases](https://github.com/henarimualimin/Apk-Multi-Mana
 - **Bubble pengumuman mengambang** yang bisa digeser, dengan tombol silang untuk menyembunyikannya sementara; bubble muncul lagi saat aplikasi dibuka kembali.
 - **Pengumuman online** diperbarui dari `announcement.json`, jadi info terbaru bisa tampil tanpa update APK.
 - **Cek update sederhana** saat aplikasi dibuka: bila ada release lebih baru, muncul tawaran download. Install menimpa versi lama, profil dan sesi login tetap aman.
-- Ukuran APK lebih ringan, sekitar 2,8 MB.
 
 ## 📖 Tutorial
 
