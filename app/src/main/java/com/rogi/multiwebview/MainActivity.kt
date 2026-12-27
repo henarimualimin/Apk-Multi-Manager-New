@@ -37,6 +37,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.provider.MediaStore
@@ -355,6 +356,14 @@ class UploadFileProvider : ContentProvider() {
 class MainActivity : Activity() {
 
     private val tabs = mutableListOf<TabItem>()
+    // Pengumuman online: diambil dari JSON raw GitHub (diaktifkan setelah
+    // announcement.json di-push; sebelum itu fallback pesan bawaan).
+    private var announceId = "bawaan-1"
+    private var announceTitle = "📣 Pengumuman"
+    private var announceText = "Selamat datang di Multi AI! Nonton film gratis juga bisa di bot Telegram kami, klik tombol di bawah.\n\nNonton disini lengkap\nAnime, film horror, film action, drakor,dracin ada semua"
+    private var announceLink = "https://t.me/Nontonfilmbioskopbot"
+    private var announceLinkText = "✈  Buka Link"
+    private var bubbleDot: View? = null
     // Semua WebView profil yang pernah dibuka tetap hidup di map + container ini.
     // Pindah profil TIDAK membuat WebView baru dan TIDAK memuat ulang halaman:
     // yang dipilih ditampilkan (VISIBLE), sisanya disembunyikan (GONE).
@@ -439,6 +448,7 @@ class MainActivity : Activity() {
         }
         buildUi()
         selectTab(tabs.first().id)
+        checkUpdateSimple()
     }
 
     // ---------- UI ----------
@@ -598,6 +608,22 @@ class MainActivity : Activity() {
         listScroll.addView(profileList)
         drawer.addView(listScroll)
 
+        // Menu info film gratis: pop-up gambar + tombol join bot Telegram
+        val filmBtn = Button(this).apply {
+            text = "🎬  Nonton Film Gratis"; textSize = 15f; setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#7C2D12"), Color.parseColor("#EA580C"))
+            ).apply { cornerRadius = dp(14).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { setMargins(dp(14), dp(2), dp(14), dp(6)) }
+            minHeight = 0; minimumHeight = 0
+            setOnClickListener { closeDrawer(); showFilmPopup() }
+        }
+        drawer.addView(filmBtn)
+
         val aboutBtn = TextView(this).apply {
             text = "ℹ  Tentang & cara pakai"; textSize = 14f
             setTextColor(Color.parseColor("#BFDBFE"))
@@ -607,10 +633,287 @@ class MainActivity : Activity() {
         drawer.addView(aboutBtn)
         drawer.addView(socialFooter())
         root.addView(drawer)
+        root.addView(filmBubble())
 
         setContentView(root)
         startGradientAnimation()
         refreshProfileList()
+        fetchAnnouncement()
+    }
+
+    // Bubble bulat mengambang di dalam aplikasi: bisa digeser, klik membuka
+    // pop-up Nonton Film Gratis. Posisi terakhir disimpan.
+    private fun filmBubble(): FrameLayout {
+        val prefs = getSharedPreferences("ui", Context.MODE_PRIVATE)
+        val bubble = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(58), dp(58)).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                setMargins(0, 0, dp(16), dp(72))
+            }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#1D4ED8"), Color.parseColor("#0EA5E9"))
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(2), Color.parseColor("#7DD3FC"))
+            }
+            elevation = dp(10).toFloat()
+            contentDescription = "Pengumuman"
+            translationX = prefs.getFloat("bubble_tx", 0f)
+            translationY = prefs.getFloat("bubble_ty", 0f)
+        }
+        bubble.addView(TextView(this).apply {
+            text = "📣"; textSize = 24f; gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        })
+        // Titik merah: tampil bila pengumuman belum dibaca
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#EF4444"))
+                setStroke(dp(2), Color.WHITE)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(15), dp(15)).apply {
+                gravity = Gravity.TOP or Gravity.END
+                setMargins(0, dp(2), dp(2), 0)
+            }
+        }
+        bubbleDot = dot
+        bubble.addView(dot)
+        // Tombol silang: menyembunyikan bubble hanya selama aplikasi ini
+        // terbuka (tidak disimpan), jadi keluar lalu masuk lagi bubble
+        // pengumuman muncul kembali.
+        bubble.addView(TextView(this).apply {
+            text = "✕"; textSize = 11f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#334155"))
+                setStroke(dp(1), Color.WHITE)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(20), dp(20)).apply {
+                gravity = Gravity.TOP or Gravity.START
+                setMargins(dp(1), dp(1), 0, 0)
+            }
+            contentDescription = "Sembunyikan pengumuman"
+            isClickable = true
+            setOnClickListener { bubble.visibility = View.GONE }
+        })
+        var downX = 0f; var downY = 0f; var startTx = 0f; var startTy = 0f; var moved = false
+        bubble.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startTx = v.translationX; startTy = v.translationY; moved = false; true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX; val dy = e.rawY - downY
+                    if (kotlin.math.abs(dx) > dp(8) || kotlin.math.abs(dy) > dp(8)) moved = true
+                    if (moved) { v.translationX = startTx + dx; v.translationY = startTy + dy }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        prefs.edit().putFloat("bubble_tx", v.translationX)
+                            .putFloat("bubble_ty", v.translationY).apply()
+                    } else showAnnouncement()
+                    true
+                }
+                else -> false
+            }
+        }
+        return bubble
+    }
+
+
+    private fun fetchAnnouncement() {
+        Thread {
+            try {
+                val conn = URL("https://raw.githubusercontent.com/henarimualimin/Apk-Multi-Manager-New/main/announcement.json")
+                    .openConnection() as HttpURLConnection
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                conn.setRequestProperty("Cache-Control", "no-cache")
+                if (conn.responseCode == 200) {
+                    val o = JSONObject(conn.inputStream.bufferedReader().readText())
+                    if (o.optBoolean("active", true)) {
+                        announceId = o.optString("id", announceId)
+                        announceTitle = o.optString("title", announceTitle)
+                        announceText = o.optString("text", announceText)
+                        announceLink = o.optString("link", announceLink)
+                        announceLinkText = o.optString("linkText", announceLinkText)
+                    }
+                }
+            } catch (e: Exception) { /* offline / belum di-push: fallback bawaan */ }
+            runOnUiThread {
+                val seen = getSharedPreferences("ui", Context.MODE_PRIVATE)
+                    .getString("announce_seen", "")
+                bubbleDot?.visibility = if (seen == announceId) View.GONE else View.VISIBLE
+            }
+        }.start()
+    }
+
+    private fun showAnnouncement() {
+        getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+            .putString("announce_seen", announceId).apply()
+        bubbleDot?.visibility = View.GONE
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#020617"))
+            setPadding(dp(20), dp(18), dp(20), dp(14))
+        }
+        wrap.addView(TextView(this).apply {
+            text = announceTitle; textSize = 19f; setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        wrap.addView(TextView(this).apply {
+            text = announceText; textSize = 15f
+            setTextColor(Color.parseColor("#E0F2FE"))
+            gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(6))
+        })
+        val dialog = AlertDialog.Builder(this).setView(wrap).create()
+        if (announceLink.isNotBlank()) wrap.addView(Button(this).apply {
+            text = announceLinkText; textSize = 15f; setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#1D4ED8"), Color.parseColor("#0EA5E9")))
+                .apply { cornerRadius = dp(14).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50))
+                .apply { setMargins(0, dp(10), 0, dp(8)) }
+            minHeight = 0; minimumHeight = 0
+            setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(announceLink))) }
+                catch (e: Exception) { Toast.makeText(this@MainActivity,
+                    "Tidak bisa membuka link", Toast.LENGTH_SHORT).show() }
+            }
+        })
+        wrap.addView(Button(this).apply {
+            text = "🎬  Nonton Film Gratis"; textSize = 15f; setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#7C2D12"), Color.parseColor("#EA580C")))
+                .apply { cornerRadius = dp(14).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50))
+                .apply { setMargins(0, dp(2), 0, dp(8)) }
+            minHeight = 0; minimumHeight = 0
+            setOnClickListener { dialog.dismiss(); showFilmPopup() }
+        })
+        wrap.addView(Button(this).apply {
+            text = "Tutup"; textSize = 14f; setTextColor(Color.parseColor("#BFDBFE"))
+            setBackgroundColor(Color.TRANSPARENT)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+            minHeight = 0; minimumHeight = 0
+            setOnClickListener { dialog.dismiss() }
+        })
+        dialog.show()
+        fetchAnnouncement()
+    }
+
+    // Pop-up Nonton Film Gratis: gambar promo di dalam aplikasi + Join Bot.
+    private fun showFilmPopup() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#020617"))
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+        }
+        wrap.addView(TextView(this).apply {
+            text = "🎬 Nonton Film Gratis"; textSize = 19f; setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        wrap.addView(TextView(this).apply {
+            text = "Nonton disini lengkap\nAnime, film horror, film action, drakor,dracin ada semua"
+            textSize = 13f; setTextColor(Color.parseColor("#BFDBFE"))
+            gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(12))
+        })
+        val image = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(460))
+            setBackgroundColor(Color.BLACK)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "Nonton Film Gratis"
+        }
+        val resId = resources.getIdentifier("film_popup", "drawable", packageName)
+        if (resId != 0) image.setImageResource(resId)
+        wrap.addView(image)
+        val joinBtn = Button(this).apply {
+            text = "✈  Join Bot Nonton Film"; textSize = 15f; setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#0369A1"), Color.parseColor("#229ED9"))
+            ).apply { cornerRadius = dp(14).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { setMargins(0, dp(14), 0, dp(8)) }
+            minHeight = 0; minimumHeight = 0
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://t.me/Nontonfilmbioskopbot")))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Tidak bisa membuka Telegram",
+                        Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        wrap.addView(joinBtn)
+        val dialog = AlertDialog.Builder(this).setView(wrap).create()
+        wrap.addView(Button(this).apply {
+            text = "Tutup"; textSize = 14f; setTextColor(Color.parseColor("#BFDBFE"))
+            setBackgroundColor(Color.TRANSPARENT)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+            minHeight = 0; minimumHeight = 0
+            setOnClickListener { dialog.dismiss() }
+        })
+        dialog.show()
+    }
+
+    // Cek update sederhana: bandingkan tag release GitHub terbaru dengan versi
+    // ini; bila lebih baru, tawarkan download APK Latest (install-over aman).
+    private fun checkUpdateSimple() {
+        Thread {
+            try {
+                val conn = URL(
+                    "https://api.github.com/repos/henarimualimin/Apk-Multi-Manager-New/releases/latest"
+                ).openConnection() as HttpURLConnection
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                if (conn.responseCode != 200) return@Thread
+                val body = conn.inputStream.bufferedReader().readText()
+                val tag = JSONObject(body).optString("tag_name").removePrefix("v").trim()
+                fun parts(s: String) = s.split(".").map { it.filter { c -> c.isDigit() }
+                    .toIntOrNull() ?: 0 }
+                val latest = parts(tag); val current = parts("1.8.7")
+                var newer = false
+                for (i in 0 until maxOf(latest.size, current.size)) {
+                    val a = latest.getOrElse(i) { 0 }; val b = current.getOrElse(i) { 0 }
+                    if (a != b) { newer = a > b; break }
+                }
+                if (newer) runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Update tersedia: v$tag")
+                        .setMessage("Versi baru Multi AI WebView sudah rilis. " +
+                            "Download lalu install menimpa versi lama, profil dan sesi login tetap aman.")
+                        .setPositiveButton("Download Update") { _, _ ->
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                                    "https://github.com/henarimualimin/Apk-Multi-Manager-New" +
+                                    "/releases/latest/download/Multi-AI-WebView.apk")))
+                            } catch (e: Exception) {}
+                        }
+                        .setNegativeButton("Nanti", null)
+                        .show()
+                }
+            } catch (e: Exception) { /* diam saja bila offline */ }
+        }.start()
     }
 
     // Tanda pengenal Rogi: ikon sosmed sederhana buatan sendiri, teks pendek
